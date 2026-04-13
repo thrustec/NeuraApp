@@ -14,18 +14,29 @@ class AuthService {
     required String eposta,
     required String sifre,
   }) async {
+    // Supabase RPC: get_login_user(p_eposta, p_sifre_hash)
+    // Not: Geliştirme aşamasında sifre plaintext olarak hash ile eşleştirilir.
+    // Production'da hash mekanizması eklenecek.
     final data = await _client.post(
       ApiConstants.login,
-      {'eposta': eposta, 'sifre': sifre},
+      {'p_eposta': eposta, 'p_sifre_hash': sifre},
       auth: false,
     ) as Map<String, dynamic>;
 
+    // RPC { basarili: bool, mesaj: string, kullanici: {...} } döner
+    if (data['basarili'] != true) {
+      throw ApiException(
+        message: data['mesaj'] as String? ?? 'Giriş başarısız',
+        statusCode: 401,
+      );
+    }
+
     final auth = AuthResponse.fromJson(data);
 
-    // Token'ı kaydet
+    // Supabase'de JWT kullanmıyoruz (anon key), ama userId'yi saklayalım
     await TokenStorage.saveTokens(
-      accessToken:  auth.accessToken,
-      refreshToken: auth.refreshToken,
+      accessToken: auth.userId?.toString() ?? '',
+      refreshToken: '',
     );
 
     return auth;
@@ -38,31 +49,21 @@ class AuthService {
     required String sifre,
     String rolAdi = 'Klinisyen',
   }) async {
+    // Supabase'e kullanıcı INSERT et
     final data = await _client.post(
       ApiConstants.register,
       {
         'ad': ad,
         'soyad': soyad,
         'eposta': eposta,
-        'sifre': sifre,
-        'rolAdi': rolAdi,
+        'sifreHash': sifre,
+        'rolId': 1, // Klinisyen
+        'aktifMi': true,
       },
       auth: false,
     );
 
-    // Eğer register token döndürüyorsa direkt kaydet
-    if (data is Map<String, dynamic> && data['tokens'] != null) {
-      final auth = AuthResponse.fromJson(data);
-
-      await TokenStorage.saveTokens(
-        accessToken: auth.accessToken,
-        refreshToken: auth.refreshToken,
-      );
-
-      return auth;
-    }
-
-    // Token dönmezse otomatik login yap
+    // INSERT sonrası otomatik login yap
     return await login(eposta: eposta, sifre: sifre);
   }
 

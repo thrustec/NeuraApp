@@ -1,4 +1,45 @@
 
+// ─────────── Auth Response ───────────
+
+class AuthResponse {
+  final int? userId;
+  final String? adSoyad;
+  final String? eposta;
+  final String? rolAdi;
+  final int? rolId;
+  final String accessToken;
+  final String refreshToken;
+
+  const AuthResponse({
+    this.userId,
+    this.adSoyad,
+    this.eposta,
+    this.rolAdi,
+    this.rolId,
+    this.accessToken = '',
+    this.refreshToken = '',
+  });
+
+  factory AuthResponse.fromJson(Map<String, dynamic> json) {
+    // Supabase RPC get_login_user dönen format:
+    // { basarili: true, kullanici: { kullaniciId, ad, soyad, tamAd, eposta, rol, rolId } }
+    final kullanici = json['kullanici'] as Map<String, dynamic>?;
+    final tokens = json['tokens'] as Map<String, dynamic>?;
+
+    return AuthResponse(
+      userId: kullanici?['kullaniciId'] as int? ?? json['userId'] as int?,
+      adSoyad: kullanici?['tamAd'] as String? ?? json['adSoyad'] as String?,
+      eposta: kullanici?['eposta'] as String? ?? json['eposta'] as String?,
+      rolAdi: kullanici?['rol'] as String? ?? json['rolAdi'] as String?,
+      rolId: kullanici?['rolId'] as int? ?? json['rolId'] as int?,
+      accessToken: tokens?['accessToken'] as String? ?? json['accessToken'] as String? ?? '',
+      refreshToken: tokens?['refreshToken'] as String? ?? json['refreshToken'] as String? ?? '',
+    );
+  }
+}
+
+// ─────────── Extensions ───────────
+
 extension PatientProfileX on PatientProfile {
   String get smokingLabel {
     if (smokingId == null) return '';
@@ -29,6 +70,16 @@ class Patient {
   });
 
   String get adSoyad => '$ad $soyad';
+
+  factory Patient.fromJson(Map<String, dynamic> json) {
+    return Patient(
+      id: json['hastaId'] as int? ?? json['id'] as int? ?? 0,
+      doctorId: json['klinisyenId'] as int? ?? json['doctorId'] as int? ?? 0,
+      ad: json['ad'] as String? ?? '',
+      soyad: json['soyad'] as String? ?? '',
+      eposta: json['eposta'] as String?,
+    );
+  }
 }
 
 class SigaraDurum {
@@ -151,4 +202,68 @@ class Evaluation {
   }
 
   bool get hasSymptoms => symptoms.isNotEmpty;
+
+  /// Supabase'den gelen JSON'ı parse et
+  factory Evaluation.fromJson(Map<String, dynamic> json) {
+    // notlar alanından parse: symptoms, diagnosis notes etc.
+    final rawNotlar = json['notlar'] as String? ?? '';
+    final rawSymptoms = json['symptoms'] as List<dynamic>?;
+
+    return Evaluation(
+      id: json['degerlendirmeId'] as int? ?? json['evaluationId'] as int? ?? json['id'] as int?,
+      doctorId: json['klinisyenId'] as int? ?? json['doctorId'] as int? ?? 0,
+      hastaId: json['hastaId'] as int? ?? 0,
+      hastaAdSoyad: json['hastaAdSoyad'] as String? ?? '',
+      sigaraDurumId: json['sigaraDurumId'] as int?,
+      diagnosis: json['diagnosis'] as String? ?? json['hikaye'] as String? ?? '',
+      demographicsNote: json['demographicsNote'] as String? ?? json['klinisyenNotlari'] as String? ?? '',
+      symptoms: rawSymptoms != null
+          ? rawSymptoms.map((e) => e.toString()).toList()
+          : <String>[],
+      symptomsNote: json['symptomsNote'] as String? ?? '',
+      diseaseNote: json['diseaseNote'] as String? ?? '',
+      functionalsNote: json['functionalsNote'] as String? ?? '',
+      clinicType: json['clinicType'] as String? ?? '',
+      olusturmaTarihi: json['degerlendirmeTarihi'] != null
+          ? DateTime.tryParse(json['degerlendirmeTarihi'].toString()) ?? DateTime.now()
+          : json['olusturmaTarihi'] != null
+          ? DateTime.tryParse(json['olusturmaTarihi'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      guncellemeTarihi: json['guncellemeTarihi'] != null
+          ? DateTime.tryParse(json['guncellemeTarihi'].toString())
+          : null,
+    );
+  }
+
+  /// Yeni kayıt oluşturmak için Supabase PostgREST body
+  Map<String, dynamic> toCreateJson() {
+    return {
+      'hastaId': hastaId,
+      'klinisyenId': doctorId,
+      'sigaraDurumId': sigaraDurumId,
+      'notlar': notlar,
+      'hikaye': diagnosis,
+      'klinisyenNotlari': demographicsNote,
+      'degerlendirmeTarihi': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Güncelleme için Supabase PostgREST body
+  Map<String, dynamic> toUpdateJson() {
+    return {
+      'sigaraDurumId': sigaraDurumId,
+      'notlar': notlar,
+      'hikaye': diagnosis,
+      'klinisyenNotlari': demographicsNote,
+    };
+  }
+
+  /// Notlar alanı — symptoms + notes birleşik
+  String get notlar {
+    final parts = <String>[];
+    if (symptomsNote.isNotEmpty) parts.add('Semptomlar: $symptomsNote');
+    if (diseaseNote.isNotEmpty) parts.add('Hastalık: $diseaseNote');
+    if (functionalsNote.isNotEmpty) parts.add('Fonksiyonel: $functionalsNote');
+    return parts.join('\n');
+  }
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../utils/api_constants.dart';
+import '../utils/supabase_config.dart';
 import '../utils/token_storage.dart';
 
 class ApiException implements Exception {
@@ -20,16 +21,18 @@ class ApiClient {
 
   ApiClient({http.Client? client}) : _http = client ?? http.Client();
 
-  Future<Map<String, String>> _headers({bool auth = true}) async {
+  Future<Map<String, String>> _headers({bool auth = true, bool isRpc = false}) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'apikey': SupabaseConfig.anonKey,
+      'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+      // PostgREST: neura schema'yı hedefle
+      'Accept-Profile': SupabaseConfig.schema,
     };
-    if (auth) {
-      final token = await TokenStorage.getAccessToken();
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
+    // POST/PATCH/PUT için Content-Profile de gerekli
+    if (isRpc) {
+      headers['Content-Profile'] = SupabaseConfig.schema;
     }
     return headers;
   }
@@ -39,17 +42,19 @@ class ApiClient {
       final uri = Uri.parse('${ApiConstants.baseUrl}$path');
       final headers = await _headers(auth: auth);
       debugPrint('GET => $uri');
-      debugPrint('HEADERS => $headers');
       return _http.get(uri, headers: headers);
     });
   }
 
-  Future<dynamic> post(String path, Map<String, dynamic> body, {bool auth = true}) async {
+  Future<dynamic> post(String path, Map<String, dynamic> body,
+      {bool auth = true, bool returnRepresentation = true}) async {
     return _execute(() async {
       final uri = Uri.parse('${ApiConstants.baseUrl}$path');
-      final headers = await _headers(auth: auth);
+      final headers = await _headers(auth: auth, isRpc: true);
+      if (returnRepresentation) {
+        headers['Prefer'] = 'return=representation';
+      }
       debugPrint('POST => $uri');
-      debugPrint('HEADERS => $headers');
       debugPrint('BODY => ${jsonEncode(body)}');
       return _http.post(uri, headers: headers, body: jsonEncode(body));
     });
@@ -58,20 +63,19 @@ class ApiClient {
   Future<dynamic> put(String path, Map<String, dynamic> body, {bool auth = true}) async {
     return _execute(() async {
       final uri = Uri.parse('${ApiConstants.baseUrl}$path');
-      final headers = await _headers(auth: auth);
+      final headers = await _headers(auth: auth, isRpc: true);
+      headers['Prefer'] = 'return=representation';
       debugPrint('PUT => $uri');
-      debugPrint('HEADERS => $headers');
       debugPrint('BODY => ${jsonEncode(body)}');
-      return _http.put(uri, headers: headers, body: jsonEncode(body));
+      return _http.patch(uri, headers: headers, body: jsonEncode(body));
     });
   }
 
   Future<dynamic> delete(String path, {bool auth = true}) async {
     return _execute(() async {
       final uri = Uri.parse('${ApiConstants.baseUrl}$path');
-      final headers = await _headers(auth: auth);
+      final headers = await _headers(auth: auth, isRpc: true);
       debugPrint('DELETE => $uri');
-      debugPrint('HEADERS => $headers');
       return _http.delete(uri, headers: headers);
     });
   }
@@ -108,6 +112,7 @@ class ApiClient {
       message = decoded['message'] as String?
           ?? decoded['error'] as String?
           ?? decoded['msg'] as String?
+          ?? decoded['details'] as String?
           ?? message;
     } catch (_) {}
 
