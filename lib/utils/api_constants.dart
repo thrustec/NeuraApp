@@ -1,27 +1,35 @@
 // lib/utils/api_constants.dart
 
+import 'supabase_config.dart';
+
 class ApiConstants {
-  // Base URL — geliştirme ortamı
-  // Android emulator'da localhost için 10.0.2.2 kullanılır
-  static const String baseUrl = 'https://neuraapp-api.onrender.com';
+  // Base URL — artık Supabase PostgREST
+  static String get baseUrl => SupabaseConfig.restUrl;
 
-  // Fiziksel cihazda test ediyorsanız bilgisayarınızın IP'sini kullanın:
-  // static const String baseUrl = 'http://192.168.1.X:3000';
+  // ───────── Auth (RPC) ─────────
+  static const String login = '/rpc/get_login_user';
+  // Register → doğrudan kullanicilar tablosuna INSERT
+  static const String register = '/kullanicilar';
 
-  // Auth
-  static const String login         = '/api/auth/login';
-  static const String register      = '/api/auth/register';
-  static const String refreshToken  = '/api/auth/refresh-token';
+  // ───────── Patients ─────────
+  static const String patients = '/hastalar';
 
-  // Patients
-  static const String patients      = '/api/patients';
+  // ───────── Evaluations (Değerlendirmeler) ─────────
+  static const String evaluations = '/degerlendirmeler';
+  static String evaluationsByPatient(int hastaId) =>
+      '/degerlendirmeler?hastaId=eq.$hastaId&order=degerlendirmeTarihi.desc';
+  static String evaluationById(int id) =>
+      '/degerlendirmeler?degerlendirmeId=eq.$id';
 
-  // Evaluations (Değerlendirmeler)
-  static const String evaluations           = '/api/evaluations';
-  static String evaluationsByPatient(int hastaId) => '/api/evaluations/hasta/$hastaId';
-  static String evaluationById(int id)      => '/api/evaluations/$id';
+  // ───────── Views ─────────
+  static const String hastaListesiView = '/v_hasta_listesi';
+  static const String hastaDetayView = '/v_hasta_detay';
+  static const String degerlendirmeGecmisiView = '/v_degerlendirme_gecmisi';
 
-  // Assessments (Muayeneler)
-  static const String assessments   = '/api/assessments';
-  static String assessmentById(int id) => '/api/assessments/$id';
+  // ───────── RPC endpoints ─────────
+  static const String rpcHastaDetayFull = '/rpc/get_hasta_detay_full';
+  static const String rpcDegerlendirmeKarsilastirma =
+      '/rpc/get_degerlendirme_karsilastirma';
+  static const String rpcEgzersizKutuphane =
+      '/rpc/get_egzersiz_kutuphane_grouped';
 }

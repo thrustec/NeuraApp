@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/evaluation_model.dart';
+import '../services/evaluation_service.dart';
+import '../services/patient_service.dart';
 
 class EvaluationProvider extends ChangeNotifier {
   EvaluationProvider({required int doctorId}) : _currentDoctorId = doctorId;
+
+  final EvaluationService _evalService = EvaluationService();
+  final PatientService _patientService = PatientService();
 
   int _currentDoctorId;
   int get currentDoctorId => _currentDoctorId;
@@ -13,6 +18,8 @@ class EvaluationProvider extends ChangeNotifier {
     _currentDoctorId = doctorId;
     clearSelection();
     clearFilter();
+    _patients.clear();
+    _store.clear();
     notifyListeners();
   }
 
@@ -28,114 +35,11 @@ class EvaluationProvider extends ChangeNotifier {
   int? filterHastaId;
   Evaluation? selected;
 
-  final List<Patient> _allPatients = [
-    const Patient(
-      id: 1,
-      doctorId: 1001,
-      ad: 'John',
-      soyad: 'Doe',
-      eposta: 'john@demo.com',
-    ),
-    const Patient(
-      id: 2,
-      doctorId: 1001,
-      ad: 'Ayşe',
-      soyad: 'Kaya',
-      eposta: 'ayse@demo.com',
-    ),
-    const Patient(
-      id: 3,
-      doctorId: 1001,
-      ad: 'Aslı',
-      soyad: 'Demir',
-      eposta: 'asli@demo.com',
-    ),
-    const Patient(
-      id: 4,
-      doctorId: 2002,
-      ad: 'Mehmet',
-      soyad: 'Yılmaz',
-      eposta: 'mehmet@demo.com',
-    ),
-  ];
-
-  final Map<int, PatientProfile> _profiles = {
-    1: const PatientProfile(
-      patientId: 1,
-      fullName: 'John Doe',
-      diagnosis: 'MS (Multiple Sclerosis)',
-      height: '178',
-      weight: '82',
-      birthDate: '12.04.1985',
-      education: 'Bachelor\'s',
-      maritalStatus: 'Married',
-      occupation: 'Software Engineer',
-      location: 'Istanbul',
-      medicalHistory:
-      'Diagnosed with RRMS in 2020. Two relapses since diagnosis. Currently on disease-modifying therapy.',
-      caregiver: 'Spouse',
-      dominantSide: 'Right',
-      complaintDate: '01.06.2020',
-      smokingId: 2,
-    ),
-    2: const PatientProfile(
-      patientId: 2,
-      fullName: 'Ayşe Kaya',
-      diagnosis: 'Parkinson\'s Disease',
-      height: '165',
-      weight: '61',
-      birthDate: '03.01.1996',
-      education: 'Master\'s',
-      maritalStatus: 'Single',
-      occupation: 'Designer',
-      location: 'Istanbul / Kadıköy',
-      medicalHistory: 'Patient reports tremor and mild balance issues.',
-      caregiver: 'Mother',
-      dominantSide: 'Right',
-      complaintDate: '16.05.2023',
-      smokingId: 3,
-    ),
-    3: const PatientProfile(
-      patientId: 3,
-      fullName: 'Aslı Demir',
-      diagnosis: 'Diabetes',
-      height: '170',
-      weight: '70',
-      birthDate: '18.11.1992',
-      education: 'Bachelor\'s',
-      maritalStatus: 'Married',
-      occupation: 'Teacher',
-      location: 'Ankara',
-      medicalHistory: 'Type 2 diabetes follow-up with regular medication use.',
-      caregiver: 'Husband',
-      dominantSide: 'Left',
-      complaintDate: '08.02.2022',
-      smokingId: 2,
-    ),
-    4: const PatientProfile(
-      patientId: 4,
-      fullName: 'Mehmet Yılmaz',
-      diagnosis: 'Alzheimer\'s Disease',
-      height: '174',
-      weight: '76',
-      birthDate: '27.09.1961',
-      education: 'High School',
-      maritalStatus: 'Married',
-      occupation: 'Retired',
-      location: 'Bursa',
-      medicalHistory: 'Short-term memory complaints and orientation issues.',
-      caregiver: 'Daughter',
-      dominantSide: 'Right',
-      complaintDate: '10.08.2024',
-      smokingId: 3,
-    ),
-  };
-
+  final List<Patient> _patients = [];
+  final Map<int, PatientProfile> _profiles = {};
   final List<Evaluation> _store = [];
-  bool _seeded = false;
 
-  List<Patient> get doctorPatients =>
-      _allPatients.where((p) => p.doctorId == _currentDoctorId).toList();
+  List<Patient> get doctorPatients => _patients.toList();
 
   PatientProfile? getProfile(int patientId) => _profiles[patientId];
 
@@ -175,11 +79,11 @@ class EvaluationProvider extends ChangeNotifier {
       formError = null;
       notifyListeners();
 
-      await Future.delayed(const Duration(milliseconds: 250));
-
-      final nextPatientId = _allPatients.isEmpty
+      // TODO: Supabase'e kullanici + hasta kaydı oluştur
+      // Şimdilik lokal listeye ekle (UI çalışsın diye)
+      final nextPatientId = _patients.isEmpty
           ? 1
-          : (_allPatients.map((p) => p.id).reduce((a, b) => a > b ? a : b) + 1);
+          : (_patients.map((p) => p.id).reduce((a, b) => a > b ? a : b) + 1);
 
       final patient = Patient(
         id: nextPatientId,
@@ -189,7 +93,7 @@ class EvaluationProvider extends ChangeNotifier {
         eposta: (eposta == null || eposta.trim().isEmpty) ? null : eposta.trim(),
       );
 
-      _allPatients.add(patient);
+      _patients.add(patient);
 
       _profiles[nextPatientId] = PatientProfile(
         patientId: nextPatientId,
@@ -232,63 +136,35 @@ class EvaluationProvider extends ChangeNotifier {
     return own;
   }
 
-  void _seedMockEvaluationsIfNeeded() {
-    if (_seeded) return;
-    _seeded = true;
-
-    final now = DateTime.now();
-
-    _store.addAll([
-      Evaluation(
-        id: 1,
-        doctorId: 1001,
-        hastaId: 1,
-        hastaAdSoyad: 'John Doe',
-        sigaraDurumId: 2,
-        diagnosis: 'MS (Multiple Sclerosis)',
-        demographicsNote:
-        'Diagnosed with RRMS in 2020. Two relapses since diagnosis. Currently on disease-modifying therapy.',
-        symptoms: const ['Fatigue', 'Balance issues', 'Numbness'],
-        symptomsNote:
-        'Motor: Mild balance difficulty\nSensory: Intermittent numbness\nOther: Fatigue during the day',
-        diseaseNote: 'MS, Parkinson, Diabetes, Alzheimer sections were reviewed.',
-        functionalsNote: 'Hoehn & Yahr: 2\nBDSS: 0',
-        clinicType: 'Neurology',
-        olusturmaTarihi: now.subtract(const Duration(days: 2)),
-      ),
-      Evaluation(
-        id: 2,
-        doctorId: 1001,
-        hastaId: 2,
-        hastaAdSoyad: 'Ayşe Kaya',
-        sigaraDurumId: 3,
-        diagnosis: 'Parkinson\'s Disease',
-        demographicsNote: 'Patient reports tremor and mild balance issues.',
-        symptoms: const ['Tremor', 'Rigidity', 'Bradykinesia'],
-        symptomsNote:
-        'Motor: Resting tremor and rigidity\nOther: Mild balance concerns',
-        diseaseNote: 'Parkinson\'s disease follow-up was recorded.',
-        functionalsNote: 'Hoehn & Yahr: 2\nBDSS: 0',
-        clinicType: 'Movement Disorders',
-        olusturmaTarihi: now.subtract(const Duration(days: 1)),
-      ),
-    ]);
-  }
-
   Future<void> loadEvaluations() async {
     try {
       listStatus = LoadStatus.loading;
       listError = null;
       notifyListeners();
 
-      _seedMockEvaluationsIfNeeded();
-      await Future.delayed(const Duration(milliseconds: 200));
+      // Supabase'den değerlendirmeleri çek
+      final results = await _evalService.getByDoctor(_currentDoctorId);
+      _store
+        ..clear()
+        ..addAll(results);
+
+      // Hastaları da yükle
+      if (_patients.isEmpty) {
+        try {
+          final pts = await _patientService.getAll();
+          _patients
+            ..clear()
+            ..addAll(pts);
+        } catch (_) {
+          // Hasta listesi yüklenemezse devam et
+        }
+      }
 
       listStatus = LoadStatus.success;
       notifyListeners();
-    } catch (_) {
+    } catch (e) {
       listStatus = LoadStatus.error;
-      listError = 'Evaluations could not be loaded.';
+      listError = 'Evaluations could not be loaded: $e';
       notifyListeners();
     }
   }
@@ -329,33 +205,32 @@ class EvaluationProvider extends ChangeNotifier {
       formError = null;
       notifyListeners();
 
-      await Future.delayed(const Duration(milliseconds: 250));
-
-      final newId = _store.isEmpty
-          ? 1
-          : (_store.map((e) => e.id ?? 0).reduce((a, b) => a > b ? a : b) + 1);
-
-      final patient = doctorPatients.firstWhere(
-            (p) => p.id == evaluation.hastaId,
-        orElse: () => throw Exception('Patient not found for current doctor'),
+      final created = await _evalService.create(
+        evaluation.copyWith(doctorId: _currentDoctorId),
       );
 
-      _store.add(
-        evaluation.copyWith(
-          id: newId,
+      // Hasta adını bul
+      final patient = _patients.firstWhere(
+            (p) => p.id == evaluation.hastaId,
+        orElse: () => Patient(
+          id: evaluation.hastaId,
           doctorId: _currentDoctorId,
-          hastaAdSoyad: patient.adSoyad,
-          olusturmaTarihi: DateTime.now(),
-          guncellemeTarihi: null,
+          ad: 'Hasta',
+          soyad: '#${evaluation.hastaId}',
         ),
       );
+
+      _store.add(created.copyWith(
+        doctorId: _currentDoctorId,
+        hastaAdSoyad: patient.adSoyad,
+      ));
 
       formStatus = LoadStatus.success;
       notifyListeners();
       return true;
-    } catch (_) {
+    } catch (e) {
       formStatus = LoadStatus.error;
-      formError = 'Save failed.';
+      formError = 'Save failed: $e';
       notifyListeners();
       return false;
     }
@@ -367,40 +242,31 @@ class EvaluationProvider extends ChangeNotifier {
       formError = null;
       notifyListeners();
 
-      await Future.delayed(const Duration(milliseconds: 250));
+      final result = await _evalService.update(id, updated);
 
-      final index = _store.indexWhere(
-            (e) => e.id == id && e.doctorId == _currentDoctorId,
-      );
-
-      if (index == -1) {
-        formStatus = LoadStatus.error;
-        formError = 'Record not found.';
-        notifyListeners();
-        return false;
+      final index = _store.indexWhere((e) => e.id == id);
+      if (index != -1) {
+        final patient = _patients.firstWhere(
+              (p) => p.id == updated.hastaId,
+          orElse: () => Patient(
+            id: updated.hastaId,
+            doctorId: _currentDoctorId,
+            ad: 'Hasta',
+            soyad: '#${updated.hastaId}',
+          ),
+        );
+        _store[index] = result.copyWith(
+          doctorId: _currentDoctorId,
+          hastaAdSoyad: patient.adSoyad,
+        );
       }
-
-      final patient = doctorPatients.firstWhere(
-            (p) => p.id == updated.hastaId,
-        orElse: () => throw Exception('Patient not found for current doctor'),
-      );
-
-      final original = _store[index];
-
-      _store[index] = updated.copyWith(
-        id: id,
-        doctorId: _currentDoctorId,
-        hastaAdSoyad: patient.adSoyad,
-        olusturmaTarihi: original.olusturmaTarihi,
-        guncellemeTarihi: DateTime.now(),
-      );
 
       formStatus = LoadStatus.success;
       notifyListeners();
       return true;
-    } catch (_) {
+    } catch (e) {
       formStatus = LoadStatus.error;
-      formError = 'Update failed.';
+      formError = 'Update failed: $e';
       notifyListeners();
       return false;
     }
@@ -409,27 +275,19 @@ class EvaluationProvider extends ChangeNotifier {
   Future<bool> delete(int id) async {
     try {
       listError = null;
-      await Future.delayed(const Duration(milliseconds: 180));
 
-      final before = _store.length;
-      _store.removeWhere(
-            (e) => e.id == id && e.doctorId == _currentDoctorId,
-      );
+      await _evalService.deleteById(id);
+
+      _store.removeWhere((e) => e.id == id);
 
       if (selected?.id == id) {
         selected = null;
       }
 
-      if (_store.length == before) {
-        listError = 'Record not found.';
-        notifyListeners();
-        return false;
-      }
-
       notifyListeners();
       return true;
-    } catch (_) {
-      listError = 'Delete failed.';
+    } catch (e) {
+      listError = 'Delete failed: $e';
       notifyListeners();
       return false;
     }
