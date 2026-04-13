@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import 'screens/patient_list_screen.dart';
 import 'providers/evaluation_provider.dart';
 import 'screens/clinical_evaluation/evaluation_list_screen.dart';
 
@@ -25,7 +25,7 @@ class NeuraApp extends StatelessWidget {
         theme: ThemeData(
           useMaterial3: true,
         ),
-        home: const EvaluationListScreen(),
+        home: const PatientListScreen(),
       ),
     );
   }
